@@ -1,0 +1,22 @@
+nvos_add_library(kernel
+  SOURCES
+    src/kernel.cpp
+  DEPS
+    nvos::core
+    nvos::cpu
+    nvos::mem
+    nvos::fs
+    nvos::io)
+
+if(NVOS_BUILD_TESTS)
+  nvos_add_test(nvos_kernel_tests
+    SOURCES
+      tests/kernel_test.cpp
+    DEPS
+      nvos::kernel
+      nvos::core
+      nvos::cpu
+      nvos::mem
+      nvos::fs
+      nvos::io)
+endif()

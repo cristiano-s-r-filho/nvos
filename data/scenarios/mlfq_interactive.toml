@@ -1,0 +1,26 @@
+[scenario]
+name = "MLFQ Dynamic Priority Aging & Starvation Boost"
+scheduler = "MLFQ"
+quantum = 2
+memory_policy = "LRU"
+max_ticks = 400
+
+[[process]]
+name = "interactive_io_app"
+arrival = 0
+priority = 0
+tape = [
+  { type = "cpu", ticks = 1 },
+  { type = "sleep", ticks = 3 },
+  { type = "cpu", ticks = 1 },
+  { type = "sleep", ticks = 4 },
+  { type = "cpu", ticks = 2 }
+]
+
+[[process]]
+name = "heavy_matrix_calc"
+arrival = 0
+priority = 0
+tape = [
+  { type = "cpu", ticks = 20 }
+]

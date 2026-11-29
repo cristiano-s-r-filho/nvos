@@ -1,0 +1,36 @@
+[scenario]
+name = "CPU Heavy Interleaved Workload"
+scheduler = "RoundRobin"
+quantum = 3
+memory_policy = "Clock"
+max_ticks = 500
+
+[[process]]
+name = "compute_alpha"
+arrival = 0
+priority = 0
+tape = [
+  { type = "cpu", ticks = 8 },
+  { type = "sleep", ticks = 2 },
+  { type = "cpu", ticks = 4 },
+  { type = "exit", code = 0 }
+]
+
+[[process]]
+name = "compute_beta"
+arrival = 2
+priority = 0
+tape = [
+  { type = "cpu", ticks = 6 },
+  { type = "cpu", ticks = 3 },
+  { type = "exit", code = 0 }
+]
+
+[[process]]
+name = "batch_gamma"
+arrival = 4
+priority = 1
+tape = [
+  { type = "cpu", ticks = 10 },
+  { type = "exit", code = 0 }
+]

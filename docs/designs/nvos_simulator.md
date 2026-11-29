@@ -86,15 +86,9 @@ hardware subsystems:
   Gantt chart flow through a `tokio::sync::broadcast` channel or ring-buffer
   batch pull to avoid intermediate-tick loss from `watch`'s lossy semantics.
 
-* **Dual Pure-Rust Interfaces:**
-  * **Interactive TUI (`nvos-tui`):** High-density terminal dashboard built
-    with `ratatui` for local stepping and inspection.
-  * **Visual Web Dashboard (`nvos-web`):** Pure-Rust frontend built with
-    **Dioxus**, offering live WebSocket telemetry, system controls, and an
-    interactive **Gantt Chart** plotting process states against discrete tick
-    timestamps. `nvos-web/Cargo.toml` uses `[target.'cfg(...)'.dependencies]`
-    conditional blocks to separate `axum`/`tokio` (native) from `dioxus-web`
-    (wasm32) in a single crate, avoiding dual-target compilation deadlock.
+* **Dual Presentation Interfaces:**
+  * **Headless & Interactive CLI / TUI:** Unified terminal binary (`apps/cli`) providing deterministic execution, ASCII Gantt charts, deep memory telemetry, and split-pane terminal inspection.
+  * **Static WebAssembly Dashboard (`apps/web`):** Pure client-side web application built with **Svelte + TypeScript** powered by the C++23 kernel compiled to **WebAssembly via Emscripten**. Deployed statically without server dependencies, featuring three pedagogical views: `home/` (concept hub & scenario catalog), `simulator/` (interactive VCR cockpit, scrubbable SVG Gantt chart, Clock frame visualizer), and `runs/` (persistent IndexedDB experiment repository and comparative benchmarks).
 
 ---
 

@@ -1,0 +1,33 @@
+[scenario]
+name = "Memory Virtual Paging & TLB Stress"
+scheduler = "RoundRobin"
+quantum = 4
+memory_policy = "Clock"
+total_frames = 8
+tlb_capacity = 4
+max_ticks = 300
+
+[[process]]
+name = "worker_mem1"
+arrival = 0
+priority = 0
+tape = [
+  { type = "alloc", bytes = 1024 },
+  { type = "mem_read", addr = 4198400 },
+  { type = "mem_read", addr = 4198432 },
+  { type = "cpu", ticks = 3 },
+  { type = "mem_read", addr = 8392704 },
+  { type = "cpu", ticks = 2 },
+  { type = "exit", code = 0 }
+]
+
+[[process]]
+name = "worker_mem2"
+arrival = 1
+priority = 0
+tape = [
+  { type = "alloc", bytes = 512 },
+  { type = "mem_read", addr = 12587008 },
+  { type = "cpu", ticks = 4 },
+  { type = "exit", code = 0 }
+]
