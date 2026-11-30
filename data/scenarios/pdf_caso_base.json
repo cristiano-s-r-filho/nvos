@@ -1,0 +1,12 @@
+{
+  "name": "PDF - Caso Base (sem memoria virtual)",
+  "quantum": 2,
+  "sobrecarga_contexto": 1,
+  "custo_disco": 3,
+  "seed": 42,
+  "processos": [
+    {"id": "P1", "chegada": 0, "execucao": 5, "deadline": 8,  "prioridade": 2},
+    {"id": "P2", "chegada": 1, "execucao": 4, "deadline": 12, "prioridade": 1},
+    {"id": "P3", "chegada": 3, "execucao": 2, "deadline": 20, "prioridade": 3}
+  ]
+}

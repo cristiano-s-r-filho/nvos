@@ -4,6 +4,10 @@ nvos_add_library(cpu
     src/round_robin.cpp
     src/sjf.cpp
     src/mlfq.cpp
+    src/priority.cpp
+    src/edf.cpp
+    src/cfs.cpp
+    src/autoral.cpp
   DEPS
     nvos::core)
 

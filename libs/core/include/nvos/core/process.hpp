@@ -83,11 +83,15 @@ struct ProcessControlBlock {
   PriorityLevel        base_priority;
   std::uint32_t        quantum_remaining{0};
 
-  // Contabilidade de CPU
+  // Contabilidade de CPU e prazos
   std::size_t          program_counter{0};          // índice na execution_tape
   std::uint32_t        current_token_progress{0};   // ticks já gastos no token atual
   std::uint64_t        cpu_time_consumed{0};
+  std::uint64_t        blocked_ticks{0};            // ticks em Blocked/Sleeping
   Tick                 arrival_tick;
+  std::optional<Tick>  deadline{std::nullopt};      // instante máximo desejado (absoluto)
+  std::uint32_t        num_pages{0};                // páginas virtuais (bônus VM)
+  std::vector<Tick>    start_ticks;                 // instantes de início/retomada na CPU
   std::optional<Tick>  completion_tick;
 
   // Handles opacos para outros subsistemas (o core não os conhece)
@@ -104,7 +108,9 @@ struct ProcessControlBlock {
 // Cria um PCB no estado New com os campos obrigatórios.
 [[nodiscard]] ProcessControlBlock make_pcb(Pid pid, std::string name, Tick arrival,
                                            PriorityLevel priority,
-                                           std::vector<InstructionToken> tape);
+                                           std::vector<InstructionToken> tape,
+                                           std::optional<Tick> deadline = std::nullopt,
+                                           std::uint32_t num_pages = 0);
 
 // ÚNICO ponto onde `pcb.state` deve ser alterado. Garante a máquina de estados.
 [[nodiscard]] std::expected<void, EngineError> transition_to(ProcessControlBlock& pcb, ProcessState next);

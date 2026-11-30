@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -5,13 +7,19 @@
 #include <iomanip>
 #include <iostream>
 #include <memory>
+#include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "nvos/core/tick.hpp"
+#include "nvos/cpu/autoral.hpp"
+#include "nvos/cpu/cfs.hpp"
+#include "nvos/cpu/edf.hpp"
 #include "nvos/cpu/fcfs.hpp"
 #include "nvos/cpu/mlfq.hpp"
+#include "nvos/cpu/priority.hpp"
 #include "nvos/cpu/round_robin.hpp"
 #include "nvos/cpu/sjf.hpp"
 #include "nvos/fs/fs.hpp"
@@ -24,6 +32,13 @@
 
 namespace {
 
+std::string to_lower(std::string_view sv) {
+  std::string out(sv);
+  std::transform(out.begin(), out.end(), out.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return out;
+}
+
 void print_banner() {
   std::cout << "\033[1;36m"
             << "=================================================================\n"
@@ -35,12 +50,15 @@ void print_banner() {
 void print_help() {
   print_banner();
   std::cout << "Usage:\n"
-            << "  nvos run <scenario.toml> [options]\n"
+            << "  nvos run <scenario.toml|scenario.json> [options]\n"
             << "  nvos list-algorithms\n"
             << "  nvos help\n\n"
             << "Options:\n"
-            << "  --scheduler <name>   Override CPU scheduler (FCFS, RoundRobin, SJF, SRTF, MLFQ)\n"
+            << "  --scheduler <name>   Override CPU scheduler (FCFS, RoundRobin, SJF, SRTF, MLFQ,\n"
+            << "                       Priority, EDF, CFS-Sim, Autoral)\n"
             << "  --quantum <N>        Time quantum for RoundRobin / MLFQ (default: 4)\n"
+            << "  --overhead <N>       Context switch overhead in ticks (default: 0)\n"
+            << "  --disk-cost <N>      Disk latency in ticks on page fault (default: 5)\n"
             << "  --memory <policy>    Override page replacement policy (Clock, LRU, FIFO)\n"
             << "  --ticks <N>          Maximum simulation ticks (default: 1000)\n"
             << "  --verbose, -v        Print tick-by-tick event logs\n"
@@ -57,7 +75,11 @@ void list_algorithms() {
             << "  * RoundRobin  - Round Robin with configurable quantum\n"
             << "  * SJF         - Shortest Job First (non-preemptive)\n"
             << "  * SRTF        - Shortest Remaining Time First (preemptive)\n"
-            << "  * MLFQ        - Multi-Level Feedback Queue with periodic starvation boost\n\n"
+            << "  * MLFQ        - Multi-Level Feedback Queue with periodic starvation boost\n"
+            << "  * Priority    - Preemptive Static Priority (lower number = higher priority)\n"
+            << "  * EDF         - Earliest Deadline First (preemptive)\n"
+            << "  * CFS-Sim     - Completely Fair Scheduler (vruntime weighted by priority)\n"
+            << "  * Autoral     - ADAPT-OS multi-criteria heuristic (slack + burst + priority + aging)\n\n"
             << "\033[1;33mAvailable Memory Management Policies:\033[0m\n"
             << "  * Clock       - Second-Chance Clock page replacement\n"
             << "  * LRU         - Least Recently Used page replacement\n"
@@ -68,6 +90,28 @@ void list_algorithms() {
             << "\033[1;33mStorage & I/O Subsystem:\033[0m\n"
             << "  * Inode-FS    - Unix-style Inode FileSystem (Superblock, Bitmaps, Inodes)\n"
             << "  * Virtual-DMA - Virtual Disk Controller with Seek + Rotational latency modeling\n";
+}
+
+std::unique_ptr<nvos::cpu::Scheduler> make_scheduler(std::string_view name, std::uint32_t quantum) {
+  std::string key = to_lower(name);
+  if (key == "fcfs" || key == "fifo") {
+    return std::make_unique<nvos::cpu::FcfsScheduler>();
+  } else if (key == "sjf") {
+    return std::make_unique<nvos::cpu::SjfScheduler>(false);
+  } else if (key == "srtf") {
+    return std::make_unique<nvos::cpu::SjfScheduler>(true);
+  } else if (key == "mlfq") {
+    return std::make_unique<nvos::cpu::MlfqScheduler>();
+  } else if (key == "priority" || key == "prioridade" || key == "prioridades") {
+    return std::make_unique<nvos::cpu::PriorityScheduler>();
+  } else if (key == "edf") {
+    return std::make_unique<nvos::cpu::EdfScheduler>();
+  } else if (key == "cfs" || key == "cfs-sim" || key == "cfssim") {
+    return std::make_unique<nvos::cpu::CfsScheduler>();
+  } else if (key == "autoral" || key == "adapt-os" || key == "adaptos") {
+    return std::make_unique<nvos::cpu::AutoralScheduler>();
+  }
+  return std::make_unique<nvos::cpu::RoundRobinScheduler>(quantum);
 }
 
 void render_ascii_timeline(const std::vector<nvos::kernel::TickSnapshot>& history, std::size_t max_ticks = 80) {
@@ -90,14 +134,16 @@ void render_ascii_timeline(const std::vector<nvos::kernel::TickSnapshot>& histor
   }
   std::cout << "\nCPU:   ";
   for (std::size_t i = 0; i < count; ++i) {
-    if (history[i].running_pid.has_value()) {
+    if (history[i].is_context_switch) {
+      std::cout << "\033[1;33mX\033[0m";
+    } else if (history[i].running_pid.has_value()) {
       std::uint32_t p = history[i].running_pid->value;
       std::cout << "\033[1;32m" << (p < 10 ? std::to_string(p) : "#") << "\033[0m";
     } else {
       std::cout << "\033[90m.\033[0m";
     }
   }
-  std::cout << "\n";
+  std::cout << "\n       (Legend: digit=PID, X=Context Switch, .=Idle)\n";
 }
 
 void render_memory_access_history(const std::vector<nvos::mem::MemoryAccessRecord>& history) {
@@ -137,6 +183,58 @@ void render_memory_access_history(const std::vector<nvos::mem::MemoryAccessRecor
   }
 }
 
+std::string format_starts(const std::vector<std::uint64_t>& starts) {
+  if (starts.empty()) return "-";
+  std::ostringstream oss;
+  const std::size_t max_show = 4;
+  for (std::size_t i = 0; i < std::min(starts.size(), max_show); ++i) {
+    if (i > 0) oss << ",";
+    oss << starts[i];
+  }
+  if (starts.size() > max_show) {
+    oss << "..(" << starts.size() << ")";
+  }
+  return oss.str();
+}
+
+void render_process_table(const std::vector<nvos::kernel::Kernel::ProcessMetrics>& procs) {
+  if (procs.empty()) return;
+
+  std::cout << "\n\033[1;34m[Per-Process Execution Summary]\033[0m\n"
+            << std::left
+            << std::setw(6)  << "PID"
+            << std::setw(14) << "Name"
+            << std::setw(9)  << "Arrival"
+            << std::setw(7)  << "Exec"
+            << std::setw(16) << "Starts"
+            << std::setw(9)  << "Finish"
+            << std::setw(8)  << "Wait"
+            << std::setw(12) << "Turnaround"
+            << std::setw(10) << "Deadline"
+            << "Status\n";
+  std::cout << std::string(98, '-') << "\n";
+
+  for (const auto& pm : procs) {
+    std::string finish_str = pm.completion_tick.has_value() ? std::to_string(*pm.completion_tick) : "-";
+    std::string deadline_str = pm.deadline.has_value() ? std::to_string(*pm.deadline) : "-";
+    std::string ok_str = pm.deadline.has_value()
+                             ? (pm.deadline_ok ? "\033[1;32mOK\033[0m" : "\033[1;31mMISS\033[0m")
+                             : "N/A";
+
+    std::cout << std::left
+              << std::setw(6)  << pm.pid.value
+              << std::setw(14) << pm.name
+              << std::setw(9)  << pm.arrival
+              << std::setw(7)  << pm.execution_time
+              << std::setw(16) << format_starts(pm.start_ticks)
+              << std::setw(9)  << finish_str
+              << std::setw(8)  << pm.waiting_time
+              << std::setw(12) << pm.turnaround_time
+              << std::setw(10) << deadline_str
+              << ok_str << "\n";
+  }
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -159,6 +257,8 @@ int main(int argc, char* argv[]) {
   std::string opt_scheduler;
   std::string opt_memory;
   std::optional<std::uint32_t> opt_quantum;
+  std::optional<std::uint32_t> opt_overhead;
+  std::optional<std::uint32_t> opt_disk_cost;
   std::optional<std::uint64_t> opt_ticks;
   bool verbose = false;
   bool timeline = false;
@@ -185,6 +285,10 @@ int main(int argc, char* argv[]) {
       opt_scheduler = argv[++i];
     } else if (arg == "--quantum" && i + 1 < argc) {
       opt_quantum = static_cast<std::uint32_t>(std::stoul(argv[++i]));
+    } else if (arg == "--overhead" && i + 1 < argc) {
+      opt_overhead = static_cast<std::uint32_t>(std::stoul(argv[++i]));
+    } else if (arg == "--disk-cost" && i + 1 < argc) {
+      opt_disk_cost = static_cast<std::uint32_t>(std::stoul(argv[++i]));
     } else if (arg == "--memory" && i + 1 < argc) {
       opt_memory = argv[++i];
     } else if (arg == "--ticks" && i + 1 < argc) {
@@ -205,7 +309,7 @@ int main(int argc, char* argv[]) {
     return 1;
   }
 
-  // 1. Carrega cenário
+  // 1. Carrega cenário (TOML ou JSON)
   auto scenario_res = nvos::scenario::ScenarioParser::from_file(scenario_file);
   if (!scenario_res.has_value()) {
     std::cerr << "\033[1;31mFailed to load scenario: " << scenario_res.error().message << "\033[0m\n";
@@ -216,6 +320,8 @@ int main(int argc, char* argv[]) {
   // Aplica overrides de linha de comando
   if (!opt_scheduler.empty()) cfg.scheduler = opt_scheduler;
   if (opt_quantum.has_value()) cfg.quantum = *opt_quantum;
+  if (opt_overhead.has_value()) cfg.context_switch_overhead = *opt_overhead;
+  if (opt_disk_cost.has_value()) cfg.disk_cost = *opt_disk_cost;
   if (!opt_memory.empty()) cfg.memory_policy = opt_memory;
   if (opt_ticks.has_value()) cfg.max_ticks = nvos::core::Tick{*opt_ticks};
 
@@ -223,34 +329,29 @@ int main(int argc, char* argv[]) {
     print_banner();
     std::cout << "\033[1;32mScenario:\033[0m " << cfg.name << " (" << scenario_file << ")\n"
               << "\033[1;32mAlgorithms In Scope:\033[0m\n"
-              << "  - CPU Scheduler:        " << cfg.scheduler << " (Quantum: " << cfg.quantum << ")\n"
-              << "  - Page Replacement:     " << cfg.memory_policy << " (Frames: " << cfg.total_frames << ", TLB: " << cfg.tlb_capacity << ")\n"
+              << "  - CPU Scheduler:        " << cfg.scheduler
+              << " (Quantum: " << cfg.quantum
+              << ", Overhead: " << cfg.context_switch_overhead << ")\n"
+              << "  - Page Replacement:     " << cfg.memory_policy
+              << " (Frames: " << cfg.total_frames
+              << ", TLB: " << cfg.tlb_capacity
+              << ", Disk Cost: " << cfg.disk_cost << ")\n"
               << "  - Physical Allocator:   First-Fit Contiguous Heap\n"
               << "  - Storage Engine:       Unix-Style Inode FileSystem + DMA Disk Controller\n"
               << "\033[1;32mProcesses:\033[0m " << cfg.processes.size() << "\n\n";
   }
 
   // 2. Instancia Escalonador
-  std::unique_ptr<nvos::cpu::Scheduler> sched;
-  if (cfg.scheduler == "FCFS") {
-    sched = std::make_unique<nvos::cpu::FcfsScheduler>();
-  } else if (cfg.scheduler == "SJF") {
-    sched = std::make_unique<nvos::cpu::SjfScheduler>(false);
-  } else if (cfg.scheduler == "SRTF") {
-    sched = std::make_unique<nvos::cpu::SjfScheduler>(true);
-  } else if (cfg.scheduler == "MLFQ") {
-    sched = std::make_unique<nvos::cpu::MlfqScheduler>();
-  } else {
-    sched = std::make_unique<nvos::cpu::RoundRobinScheduler>(cfg.quantum);
-  }
+  auto sched = make_scheduler(cfg.scheduler, cfg.quantum);
 
   // 3. Instancia Memória
   nvos::mem::SystemMemoryManager::Config mem_cfg;
   mem_cfg.tlb_capacity = cfg.tlb_capacity;
   mem_cfg.total_frames = cfg.total_frames;
-  if (cfg.memory_policy == "FIFO") {
+  std::string mem_key = to_lower(cfg.memory_policy);
+  if (mem_key == "fifo") {
     mem_cfg.replacement_policy = nvos::mem::ReplacementPolicyKind::Fifo;
-  } else if (cfg.memory_policy == "LRU") {
+  } else if (mem_key == "lru") {
     mem_cfg.replacement_policy = nvos::mem::ReplacementPolicyKind::Lru;
   } else {
     mem_cfg.replacement_policy = nvos::mem::ReplacementPolicyKind::Clock;
@@ -261,11 +362,16 @@ int main(int argc, char* argv[]) {
   auto fs = std::make_unique<nvos::fs::MockInodeFileSystem>();
   auto disk = std::make_unique<nvos::io::VirtualDiskController>();
 
-  // 5. Cria Kernel
-  nvos::kernel::Kernel kernel(std::move(sched), std::move(mem), std::move(fs), std::move(disk));
+  // 5. Cria Kernel com configurações do cenário
+  nvos::kernel::KernelConfig kcfg;
+  kcfg.context_switch_overhead = cfg.context_switch_overhead;
+  kcfg.disk_cost = cfg.disk_cost;
+  kcfg.seed = cfg.seed;
+
+  nvos::kernel::Kernel kernel(std::move(sched), std::move(mem), std::move(fs), std::move(disk), kcfg);
 
   for (const auto& proc : cfg.processes) {
-    kernel.spawn_process(proc.name, proc.arrival, proc.priority, proc.tape);
+    kernel.spawn_process(proc.name, proc.arrival, proc.priority, proc.tape, proc.deadline, proc.num_pages);
   }
 
   // 6. Execução do Loop Determinístico
@@ -283,7 +389,9 @@ int main(int argc, char* argv[]) {
       const auto* snap = kernel.latest_snapshot();
       if (snap) {
         std::cout << "[Tick " << std::setw(4) << snap->tick.value << "] ";
-        if (snap->running_pid.has_value()) {
+        if (snap->is_context_switch) {
+          std::cout << "CTX SWITCH | ";
+        } else if (snap->running_pid.has_value()) {
           std::cout << "Running: PID " << snap->running_pid->value << " | ";
         } else {
           std::cout << "CPU IDLE | ";
@@ -315,10 +423,42 @@ int main(int argc, char* argv[]) {
     root["total_ticks"] = metrics.total_ticks;
     root["wall_time_ms"] = wall_ms;
     root["cpu_busy_ticks"] = metrics.cpu_busy_ticks;
+    root["cpu_idle_ticks"] = metrics.cpu_idle_ticks;
     root["cpu_utilization"] = metrics.cpu_utilization;
+    root["cpu_idle_ratio"] = metrics.cpu_idle_ratio;
     root["processes_completed"] = metrics.processes_completed;
+    root["throughput"] = metrics.throughput;
     root["avg_turnaround_time"] = metrics.avg_turnaround_time;
     root["avg_waiting_time"] = metrics.avg_waiting_time;
+    root["context_switches"] = metrics.context_switches;
+    root["preemptions"] = metrics.preemptions;
+    root["deadlines_missed"] = metrics.deadlines_missed;
+
+    nlohmann::json procs_arr = nlohmann::json::array();
+    for (const auto& pm : metrics.process_metrics) {
+      nlohmann::json pitem;
+      pitem["pid"] = pm.pid.value;
+      pitem["name"] = pm.name;
+      pitem["arrival"] = pm.arrival;
+      pitem["execution_time"] = pm.execution_time;
+      pitem["priority"] = pm.priority;
+      pitem["start_ticks"] = pm.start_ticks;
+      if (pm.completion_tick.has_value()) {
+        pitem["completion_tick"] = *pm.completion_tick;
+      } else {
+        pitem["completion_tick"] = nullptr;
+      }
+      if (pm.deadline.has_value()) {
+        pitem["deadline"] = *pm.deadline;
+      } else {
+        pitem["deadline"] = nullptr;
+      }
+      pitem["waiting_time"] = pm.waiting_time;
+      pitem["turnaround_time"] = pm.turnaround_time;
+      pitem["deadline_ok"] = pm.deadline_ok;
+      procs_arr.push_back(pitem);
+    }
+    root["process_metrics"] = procs_arr;
 
     nlohmann::json mem_json;
     mem_json["page_accesses"] = metrics.page_accesses;
@@ -364,10 +504,16 @@ int main(int argc, char* argv[]) {
               << std::setw(30) << "  Total Virtual Ticks:" << metrics.total_ticks << " ticks\n"
               << std::setw(30) << "  Wall-Clock Duration:" << wall_ms << " ms\n"
               << std::setw(30) << "  CPU Busy Ticks:" << metrics.cpu_busy_ticks << " ticks\n"
+              << std::setw(30) << "  CPU Idle Ticks:" << metrics.cpu_idle_ticks << " ticks\n"
               << std::setw(30) << "  CPU Utilization:" << std::fixed << std::setprecision(2) << (metrics.cpu_utilization * 100.0) << "%\n"
+              << std::setw(30) << "  CPU Idle Ratio:" << std::fixed << std::setprecision(2) << (metrics.cpu_idle_ratio * 100.0) << "%\n"
               << std::setw(30) << "  Completed Processes:" << metrics.processes_completed << " / " << cfg.processes.size() << "\n"
+              << std::setw(30) << "  Throughput:" << std::fixed << std::setprecision(4) << metrics.throughput << " proc/tick\n"
               << std::setw(30) << "  Avg Turnaround Time:" << std::fixed << std::setprecision(2) << metrics.avg_turnaround_time << " ticks\n"
-              << std::setw(30) << "  Avg Waiting Time:" << std::fixed << std::setprecision(2) << metrics.avg_waiting_time << " ticks\n\n";
+              << std::setw(30) << "  Avg Waiting Time:" << std::fixed << std::setprecision(2) << metrics.avg_waiting_time << " ticks\n"
+              << std::setw(30) << "  Context Switches:" << metrics.context_switches << "\n"
+              << std::setw(30) << "  Preemptions:" << metrics.preemptions << "\n"
+              << std::setw(30) << "  Deadlines Missed:" << metrics.deadlines_missed << "\n\n";
 
     std::cout << "\033[1;34m[Memory & Cache Hierarchy Telemetry]\033[0m\n"
               << std::left
@@ -384,6 +530,8 @@ int main(int argc, char* argv[]) {
               << std::setw(30) << "  Total Disk Transfers:" << metrics.disk_transfers << "\n"
               << std::setw(30) << "  Total Sectors Read:" << metrics.sectors_read << "\n"
               << std::setw(30) << "  Total Sectors Written:" << metrics.sectors_written << "\n";
+
+    render_process_table(metrics.process_metrics);
 
     if (timeline || verbose) {
       render_ascii_timeline(kernel.history());
