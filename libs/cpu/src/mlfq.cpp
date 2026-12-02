@@ -110,4 +110,12 @@ std::expected<void, SchedulerError> MlfqScheduler::on_process_terminated(core::P
   return {};
 }
 
+void MlfqScheduler::on_idle_tick() {
+  ++ticks_since_boost_;
+  if (boost_interval_ > 0 && ticks_since_boost_ >= boost_interval_) {
+    ticks_since_boost_ = 0;
+    apply_priority_boost();
+  }
+}
+
 }  // namespace nvos::cpu

@@ -36,6 +36,7 @@ class MlfqScheduler final : public Scheduler {
   std::expected<SchedulingAction, SchedulerError> tick(std::optional<core::Pid> running_pid) override;
   std::expected<void, SchedulerError> on_process_blocked(core::Pid pid) override;
   std::expected<void, SchedulerError> on_process_terminated(core::Pid pid) override;
+  void on_idle_tick() override;
 
   [[nodiscard]] std::size_t level_count() const noexcept { return levels_.size(); }
   [[nodiscard]] std::size_t process_level(core::Pid pid) const {

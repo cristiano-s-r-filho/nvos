@@ -41,13 +41,17 @@ bool is_valid_transition(StateKind from, StateKind to) noexcept {
 
 ProcessControlBlock make_pcb(Pid pid, std::string name, Tick arrival,
                              PriorityLevel priority,
-                             std::vector<InstructionToken> tape) {
+                             std::vector<InstructionToken> tape,
+                             std::optional<Tick> deadline,
+                             std::uint32_t num_pages) {
   ProcessControlBlock pcb;
   pcb.pid            = pid;
   pcb.name           = std::move(name);
   pcb.priority       = priority;
   pcb.base_priority  = priority;
   pcb.arrival_tick   = arrival;
+  pcb.deadline       = deadline;
+  pcb.num_pages      = num_pages;
   pcb.execution_tape = std::move(tape);
   return pcb;  // state já é New{}
 }

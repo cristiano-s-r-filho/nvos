@@ -44,7 +44,7 @@ std::expected<SchedulingAction, SchedulerError> SjfScheduler::tick(std::optional
     return SchedulingAction::Continue;
   }
 
-  // Se SRTF preempivo, verifica se há algum processo na fila com burst menor que o atual
+  // Se SRTF preemptivo, verifica se há algum processo na fila com burst restante menor que o atual
   std::uint64_t curr_burst = 10;
   if (auto it = burst_estimates_.find(*running_pid); it != burst_estimates_.end()) {
     curr_burst = it->second;
@@ -76,6 +76,18 @@ std::expected<void, SchedulerError> SjfScheduler::on_process_terminated(core::Pi
   std::erase_if(ready_queue_, [pid](const QueueItem& item) { return item.pid == pid; });
   burst_estimates_.erase(pid);
   return {};
+}
+
+bool SjfScheduler::should_preempt_on_arrival(core::Pid running_pid) const {
+  if (!preemptive_ || ready_queue_.empty()) return false;
+  std::uint64_t curr_burst = 10;
+  if (auto it = burst_estimates_.find(running_pid); it != burst_estimates_.end()) {
+    curr_burst = it->second;
+  }
+  auto best_it = std::min_element(ready_queue_.begin(), ready_queue_.end(), [](const QueueItem& a, const QueueItem& b) {
+    return a.burst < b.burst;
+  });
+  return best_it != ready_queue_.end() && best_it->burst < curr_burst;
 }
 
 }  // namespace nvos::cpu

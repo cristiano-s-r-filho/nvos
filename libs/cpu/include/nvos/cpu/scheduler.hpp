@@ -67,6 +67,24 @@ class Scheduler {
 
   // Notifica o escalonador que um processo terminou.
   virtual std::expected<void, SchedulerError> on_process_terminated(core::Pid pid) = 0;
+
+  // Hooks opcionais para escalonadores que usam metadados (SJF/SRTF, EDF, CFS, Autoral) ou tempo global (MLFQ).
+  virtual void notify_process_metadata([[maybe_unused]] core::Pid pid,
+                                       [[maybe_unused]] std::uint64_t remaining_cpu_ticks,
+                                       [[maybe_unused]] std::optional<core::Tick> deadline,
+                                       [[maybe_unused]] core::PriorityLevel priority) {}
+
+  virtual void on_cpu_tick_consumed([[maybe_unused]] core::Pid pid) {}
+
+  virtual void on_tick_begin([[maybe_unused]] core::Tick now) {}
+
+  virtual void on_idle_tick() {}
+
+  // Indica se um processo recém-chegado/acordado na fila de prontos deve preemptar
+  // o processo em execução antes de este consumir o tick atual (ex: Priority, EDF, SRTF, CFS, Autoral).
+  [[nodiscard]] virtual bool should_preempt_on_arrival([[maybe_unused]] core::Pid running_pid) const {
+    return false;
+  }
 };
 
 }  // namespace nvos::cpu

@@ -1,0 +1,12 @@
+{
+  "name": "PDF - Caso com Ociosidade (CPU idle)",
+  "quantum": 2,
+  "sobrecarga_contexto": 1,
+  "custo_disco": 3,
+  "seed": 42,
+  "processos": [
+    {"id": "P1", "chegada": 0,  "execucao": 3, "deadline": 6,  "prioridade": 2},
+    {"id": "P2", "chegada": 7,  "execucao": 4, "deadline": 13, "prioridade": 1},
+    {"id": "P3", "chegada": 15, "execucao": 3, "deadline": 20, "prioridade": 3}
+  ]
+}
