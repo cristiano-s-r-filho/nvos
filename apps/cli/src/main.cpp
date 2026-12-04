@@ -485,6 +485,38 @@ int main(int argc, char* argv[]) {
     mem_json["access_history"] = hist_arr;
     root["memory_telemetry"] = mem_json;
 
+    root["disk_telemetry"] = {
+        {"disk_transfers", metrics.disk_transfers},
+        {"sectors_read", metrics.sectors_read},
+        {"sectors_written", metrics.sectors_written},
+    };
+
+    nlohmann::json timeline_arr = nlohmann::json::array();
+    for (const auto& snap : kernel.history()) {
+      nlohmann::json sitem;
+      sitem["tick"] = snap.tick.value;
+      if (snap.running_pid.has_value()) {
+        sitem["running_pid"] = snap.running_pid->value;
+      } else {
+        sitem["running_pid"] = nullptr;
+      }
+      sitem["is_context_switch"] = snap.is_context_switch;
+
+      auto pids_to_json = [](const std::vector<nvos::core::Pid>& pids) {
+        nlohmann::json arr = nlohmann::json::array();
+        for (const auto& p : pids) arr.push_back(p.value);
+        return arr;
+      };
+      sitem["ready_pids"] = pids_to_json(snap.ready_pids);
+      sitem["blocked_pids"] = pids_to_json(snap.blocked_pids);
+      sitem["sleeping_pids"] = pids_to_json(snap.sleeping_pids);
+      sitem["terminated_pids"] = pids_to_json(snap.terminated_pids);
+      sitem["deadline_missed_pids"] = pids_to_json(snap.deadline_missed_pids);
+      sitem["events"] = snap.events;
+      timeline_arr.push_back(std::move(sitem));
+    }
+    root["timeline"] = timeline_arr;
+
     std::cout << root.dump(2) << "\n";
   } else {
     std::cout << "\n\033[1;32m=================================================================\n"
