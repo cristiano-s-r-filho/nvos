@@ -144,7 +144,7 @@ TEST_CASE("ScenarioParser: lê JSON exato da página 4 do PDF (id, execucao, num
   REQUIRE(r1->processes[2].name == "P3");
   REQUIRE(r1->processes[2].tape.size() == 6);
 
-  // Determinismo garantido pela mesma seed
+  // Determinismo garantido pela mesma seed e variação com seed_override distinto
   for (std::size_t i = 0; i < r1->processes[0].tape.size(); ++i) {
     auto a = std::get_if<MemoryRead>(&r1->processes[0].tape[i]);
     auto b = std::get_if<MemoryRead>(&r2->processes[0].tape[i]);
@@ -152,4 +152,17 @@ TEST_CASE("ScenarioParser: lê JSON exato da página 4 do PDF (id, execucao, num
     REQUIRE(b != nullptr);
     REQUIRE(a->virtual_addr == b->virtual_addr);
   }
+
+  auto r_override = ScenarioParser::from_json_string(pdf_json, 999);
+  REQUIRE(r_override.has_value());
+  REQUIRE(r_override->seed == 999);
+  bool any_diff = false;
+  for (std::size_t i = 0; i < r1->processes[0].tape.size(); ++i) {
+    auto a = std::get_if<MemoryRead>(&r1->processes[0].tape[i]);
+    auto c = std::get_if<MemoryRead>(&r_override->processes[0].tape[i]);
+    if (a && c && a->virtual_addr != c->virtual_addr) {
+      any_diff = true;
+    }
+  }
+  REQUIRE(any_diff);
 }

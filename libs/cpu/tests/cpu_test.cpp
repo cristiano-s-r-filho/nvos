@@ -197,9 +197,14 @@ TEST_CASE("CFS-Sim Scheduler: vruntime ponderado por prioridade e justiça", "[c
   REQUIRE(*sched.tick(p2) == SchedulingAction::Preempt);
 }
 
-TEST_CASE("Autoral (ADAPT-OS) Scheduler: prioriza urgência de deadline e aplica histerese", "[cpu][autoral]") {
+TEST_CASE("Autoral (ADAPT-OS) Scheduler: prioriza urgência de deadline e aplica histerese adaptativa", "[cpu][autoral]") {
   AutoralScheduler sched;
   Pid p_long{1}, p_urgent{2};
+
+  REQUIRE(sched.preemption_hysteresis() == Catch::Approx(2.0));
+  sched.set_context_switch_overhead(2);
+  REQUIRE(sched.preemption_hysteresis() == Catch::Approx(9.0));
+  sched.set_context_switch_overhead(0);
 
   sched.on_tick_begin(Tick{0});
   sched.notify_process_metadata(p_long, 10, Tick{100}, PriorityLevel{2});
