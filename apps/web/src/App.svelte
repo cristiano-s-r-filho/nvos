@@ -48,6 +48,7 @@
       quantum: scenario.quantum,
       overhead: scenario.sobrecarga_contexto,
       diskCost: scenario.custo_disco,
+      seed: scenario.seed,
       memory: scenario.memory_policy,
       maxTicks: scenario.max_ticks,
     };

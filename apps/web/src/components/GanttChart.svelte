@@ -8,6 +8,7 @@
   let playing = false;
   let delayMs = 200;
   let timer: ReturnType<typeof setInterval> | null = null;
+  let svgEl: SVGSVGElement | null = null;
 
   $: totalTicks = result.timeline.length;
   $: if (currentStep > totalTicks) {
@@ -98,6 +99,75 @@
     return found ? `${found.name} (#${pid})` : `PID ${pid}`;
   }
 
+  function isPidPastDeadline(pid: number | null, tick: number): boolean {
+    if (pid === null) return false;
+    const found = result.process_metrics.find((p) => p.pid === pid);
+    return Boolean(found && found.deadline !== null && tick >= found.deadline);
+  }
+
+  function sanitizeSlug(raw: string): string {
+    return raw.replace(/[^a-zA-Z0-9_-]+/g, '_');
+  }
+
+  function buildStandaloneSvgString(): string | null {
+    if (!svgEl) return null;
+    const clone = svgEl.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+    styleEl.textContent = `
+      .axis-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10px; fill: #64748b; }
+      .row-label { font-family: system-ui, -apple-system, sans-serif; font-size: 12px; font-weight: 600; fill: #1e293b; }
+      .row-label.strong { font-weight: 700; fill: #0f172a; }
+      .cell-text-light { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10px; font-weight: 700; fill: #ffffff; }
+    `;
+    clone.insertBefore(styleEl, clone.firstChild);
+    return new XMLSerializer().serializeToString(clone);
+  }
+
+  function exportGanttSvg() {
+    const svgData = buildStandaloneSvgString();
+    if (!svgData) return;
+    const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gantt_${sanitizeSlug(result.algorithms.cpu_scheduler)}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportGanttPng() {
+    const svgData = buildStandaloneSvgString();
+    if (!svgData) return;
+    const scale = 2;
+    const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = svgWidth * scale;
+      canvas.height = svgHeight * scale;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0);
+        canvas.toBlob((pngBlob) => {
+          if (!pngBlob) return;
+          const pngUrl = URL.createObjectURL(pngBlob);
+          const a = document.createElement('a');
+          a.href = pngUrl;
+          a.download = `gantt_${sanitizeSlug(result.algorithms.cpu_scheduler)}.png`;
+          a.click();
+          URL.revokeObjectURL(pngUrl);
+        }, 'image/png');
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }
+
   function cellColorForProcess(
     snap: TickSnapshot,
     procPid: number,
@@ -184,11 +254,21 @@
         <option value={600}>600 ms</option>
       </select>
     </label>
+
+    <div class="export-buttons">
+      <button class="btn btn-sm" type="button" on:click={exportGanttSvg} title="Baixar SVG vetorial">
+        Exportar Gantt SVG
+      </button>
+      <button class="btn btn-sm" type="button" on:click={exportGanttPng} title="Baixar PNG 2x para relatório">
+        Exportar Gantt PNG
+      </button>
+    </div>
   </div>
 
   <!-- SVG Gantt -->
   <div class="gantt-scroll">
-    <svg width={svgWidth} height={svgHeight} class="gantt-svg">
+    <svg bind:this={svgEl} width={svgWidth} height={svgHeight} class="gantt-svg">
+      <rect x="0" y="0" width={svgWidth} height={svgHeight} fill="#ffffff" />
       <!-- Eixo de tempo -->
       {#each Array(maxChartTicks + 1) as _, t}
         {@const x = labelW + t * cellW}
@@ -227,15 +307,18 @@
             </text>
           {/if}
         {:else if snap.running_pid !== null}
+          {@const cpuMissed = isPidPastDeadline(snap.running_pid, snap.tick)}
           <rect
             x={x + 1}
             y={headerH + 5}
             width={Math.max(cellW - 2, 4)}
             height={rowH - 10}
             rx="3"
-            fill="#22c55e"
+            fill={cpuMissed ? '#94a3b8' : '#22c55e'}
           >
-            <title>Tick {snap.tick}: {pidName(snap.running_pid)}</title>
+            <title>
+              Tick {snap.tick}: {pidName(snap.running_pid)}{cpuMissed ? ' (Deadline estourado)' : ''}
+            </title>
           </rect>
           {#if cellW >= 18}
             <text x={x + cellW / 2} y={headerH + 21} text-anchor="middle" class="cell-text-light">
@@ -423,6 +506,12 @@
     border-radius: 5px;
     border: 1px solid var(--border);
     background: var(--surface);
+  }
+
+  .export-buttons {
+    display: inline-flex;
+    gap: 0.35rem;
+    flex-wrap: wrap;
   }
 
   .gantt-scroll {

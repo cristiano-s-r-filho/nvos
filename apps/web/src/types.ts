@@ -45,6 +45,7 @@ export interface ProcessMetric {
   completion_tick: number | null;
   deadline: number | null;
   waiting_time: number;
+  blocked_ticks: number;
   turnaround_time: number;
   deadline_ok: boolean;
 }

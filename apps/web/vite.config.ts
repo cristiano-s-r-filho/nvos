@@ -11,13 +11,28 @@ const execFileAsync = promisify(execFile);
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const SCENARIOS_DIR = path.join(REPO_ROOT, 'data', 'scenarios');
-const NVOS_BIN_CANDIDATES = [
-  path.join(REPO_ROOT, 'build', 'apps', 'cli', 'Debug', 'nvos.exe'),
-  path.join(REPO_ROOT, 'build', 'apps', 'cli', 'Release', 'nvos.exe'),
-  path.join(REPO_ROOT, 'build', 'apps', 'cli', 'nvos'),
-];
+const IS_WINDOWS = process.platform === 'win32';
+const NVOS_BIN_CANDIDATES = IS_WINDOWS
+  ? [
+      path.join(REPO_ROOT, 'build', 'apps', 'cli', 'Debug', 'nvos.exe'),
+      path.join(REPO_ROOT, 'build', 'apps', 'cli', 'Release', 'nvos.exe'),
+      path.join(REPO_ROOT, 'build', 'debug', 'apps', 'cli', 'nvos.exe'),
+      path.join(REPO_ROOT, 'build', 'release', 'apps', 'cli', 'nvos.exe'),
+      path.join(REPO_ROOT, 'build', 'apps', 'cli', 'nvos.exe'),
+    ]
+  : [
+      path.join(REPO_ROOT, 'build', 'apps', 'cli', 'nvos'),
+      path.join(REPO_ROOT, 'build', 'Release', 'apps', 'cli', 'nvos'),
+      path.join(REPO_ROOT, 'build', 'release', 'apps', 'cli', 'nvos'),
+      path.join(REPO_ROOT, 'build', 'Debug', 'apps', 'cli', 'nvos'),
+      path.join(REPO_ROOT, 'build', 'debug', 'apps', 'cli', 'nvos'),
+    ];
 
 async function findNvosBin(): Promise<string> {
+  if (process.env.NVOS_BIN) {
+    await fs.access(process.env.NVOS_BIN);
+    return process.env.NVOS_BIN;
+  }
   for (const candidate of NVOS_BIN_CANDIDATES) {
     try {
       await fs.access(candidate);
@@ -26,8 +41,11 @@ async function findNvosBin(): Promise<string> {
       // try next
     }
   }
+  const hint = IS_WINDOWS
+    ? '.\\scripts\\build.ps1'
+    : './scripts/build.sh (ou cmake --preset default && cmake --build --preset default)';
   throw new Error(
-    `Binário do simulador não encontrado. Compile antes com CMake em: ${NVOS_BIN_CANDIDATES[0]}`
+    `Binário do simulador não encontrado (${NVOS_BIN_CANDIDATES[0]}). Compile antes executando: ${hint}`
   );
 }
 
@@ -56,6 +74,7 @@ async function runSimulation(
     quantum?: number;
     overhead?: number;
     diskCost?: number;
+    seed?: number;
     memory?: string;
     maxTicks?: number;
   }
@@ -73,6 +92,7 @@ async function runSimulation(
     if (overrides?.quantum !== undefined) args.push('--quantum', String(overrides.quantum));
     if (overrides?.overhead !== undefined) args.push('--overhead', String(overrides.overhead));
     if (overrides?.diskCost !== undefined) args.push('--disk-cost', String(overrides.diskCost));
+    if (overrides?.seed !== undefined) args.push('--seed', String(overrides.seed));
     if (overrides?.memory) args.push('--memory', overrides.memory);
     if (overrides?.maxTicks !== undefined) args.push('--ticks', String(overrides.maxTicks));
 

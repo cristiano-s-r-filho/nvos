@@ -87,6 +87,7 @@
             <th>Início(s)</th>
             <th>Término</th>
             <th>Espera</th>
+            <th>Bloqueado</th>
             <th>Turnaround</th>
             <th>Deadline OK?</th>
           </tr>
@@ -103,6 +104,7 @@
               <td class="mono">{pm.start_ticks.length ? pm.start_ticks.join(', ') : '-'}</td>
               <td class="mono">{pm.completion_tick ?? '-'}</td>
               <td class="mono">{pm.waiting_time}</td>
+              <td class="mono">{pm.blocked_ticks ?? 0}</td>
               <td class="mono">{pm.turnaround_time}</td>
               <td>
                 {#if pm.deadline === null}
@@ -118,6 +120,11 @@
         </tbody>
       </table>
     </div>
+    <p class="formula-note">
+      <strong>Decomposição de tempo:</strong>
+      <code>Turnaround = Término − Chegada = Execução + Espera (fila de prontos) + Bloqueado (Page Fault / E/S)</code>.
+      Quando <code>Bloqueado = 0</code>, vale exatamente <code>Espera = Turnaround − Execução</code> conforme a especificação do PDF.
+    </p>
   </section>
 
   <!-- Módulo Bônus: Memória Virtual, TLB & Disco -->
@@ -249,6 +256,13 @@
 
   .table-wrap {
     overflow-x: auto;
+  }
+
+  .formula-note {
+    margin: 0.65rem 0 0;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    line-height: 1.45;
   }
 
   .mem-history {
