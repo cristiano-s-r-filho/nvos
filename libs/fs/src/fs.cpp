@@ -6,13 +6,13 @@
 namespace nvos::fs {
 
 MockInodeFileSystem::MockInodeFileSystem() {
-  block_bitmap_.resize(kTotalBlocks, false);
+  block_bitmap_.assign(kTotalBlocks, 0);
   inode_table_.resize(kTotalInodes);
   disk_blocks_.resize(kTotalBlocks);
 
   // Reserva blocos 0 (Superblock) e 1 (Bitmaps)
-  block_bitmap_[0] = true;
-  block_bitmap_[1] = true;
+  block_bitmap_[0] = 1;
+  block_bitmap_[1] = 1;
   sb_.free_blocks -= 2;
 
   // Cria inode para diretório raiz '/'

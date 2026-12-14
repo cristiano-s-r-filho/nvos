@@ -94,7 +94,7 @@ class MockInodeFileSystem final : public FileSystem {
   void free_block(std::uint32_t block_id);
 
   Superblock                                   sb_;
-  std::vector<bool>                            block_bitmap_;
+  std::vector<std::uint8_t>                    block_bitmap_;
   std::vector<std::optional<Inode>>            inode_table_;
   std::map<std::string, core::InodeId>         root_directory_;
   std::map<core::FileDescriptor, OpenFileRecord> open_files_;

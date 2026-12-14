@@ -1,6 +1,7 @@
 #include "nvos/mem/allocators.hpp"
 
 #include <bit>
+#include <limits>
 
 namespace nvos::mem {
 
