@@ -1,5 +1,8 @@
 # Deterministic Discrete-Event OS Simulator (nvos)
 
+> [!IMPORTANT]
+> **Nota de Evolução Arquitetural:** Este documento preserva o *brief* conceitual original da fase de planejamento (prototipado em Rust/Dioxus). Na implementação final entregue, o núcleo e todos os subsistemas foram portados para **C++23 + CMake + Catch2** e a interface gráfica Web foi implementada em **Svelte 4 + TypeScript + Vite**. Consulte [`arquitetura_atual_cpp23_svelte.md`](arquitetura_atual_cpp23_svelte.md) e o [`README.md`](../README.md) na raiz para a documentação atualizada da entrega.
+
 * **Author:** cristiano-s-r-filho
 * **Date:** 2026-11-18
 

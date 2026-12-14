@@ -5,9 +5,7 @@
 * **Status:** Revised — All multi-lens review findings applied (Stages 5–9)
 
 > [!NOTE]
-> This document is the canonical design reference. Detailed per-subsystem
-> specifications live under [`docs/designs/subsystems/`](./SITEMAP.md).
-> Every section cross-links to the relevant subsystem spec.
+> **Histórico de Design:** Este documento registra o estudo arquitetural original (redigido para Rust/Cargo antes do port da equipe para **C++23/CMake/Catch2 + Svelte/Vite**). Para a arquitetura consolidada da entrega atual e os 9 escalonadores implementados, consulte [`../arquitetura_atual_cpp23_svelte.md`](../arquitetura_atual_cpp23_svelte.md). Especificações conceituais originais por subsistema permanecem indexadas em [`docs/designs/subsystems/`](./SITEMAP.md).
 
 ---
 

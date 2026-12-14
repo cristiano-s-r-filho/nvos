@@ -1,25 +1,21 @@
-# Documentation: `nvos` Operating System Simulator
+# Documentação Técnica — Simulador `nvos`
 
-This directory contains the complete design architecture, subsystem technical specifications, original concept brief, and architectural review logs for `nvos`.
+Este diretório reúne a especificação oficial do trabalho final, a documentação arquitetural consolidada da implementação atual (**C++23 + Svelte/Vite**), a análise comparativa quantitativa dos testes públicos e o histórico de concepção arquitetural do projeto.
 
 ---
 
-## Directory Structure
+## Documentos Principais (Implementação Atual)
 
-* **[`concepts_brief.md`](concepts_brief.md)**: Original technical and algorithmic conceptual brief.
-* **[`designs/`](designs/)**: Active and modular architecture specifications.
-  * **[`designs/nvos_simulator.md`](designs/nvos_simulator.md)**: Master technical design document incorporating all 21 multi-lens Goldfish review findings.
-  * **[`designs/SITEMAP.md`](designs/SITEMAP.md)**: Master sitemap indexing all subsystem specifications and reviews.
-  * **[`designs/subsystems/`](designs/subsystems/)**:
-    * [`01_kernel_and_pcb.md`](designs/subsystems/01_kernel_and_pcb.md): Kernel loop, Tanenbaum PCB, tape execution, error model.
-    * [`02_cpu_and_scheduling.md`](designs/subsystems/02_cpu_and_scheduling.md): CPU scheduling algorithms and property testing.
-    * [`03_memory_management.md`](designs/subsystems/03_memory_management.md): Virtual paging, TLB, page replacement, and heap allocation.
-    * [`04_filesystem_and_io.md`](designs/subsystems/04_filesystem_and_io.md): Inode storage engine and virtual DMA I/O controllers.
-    * [`05_telemetry_and_ui.md`](designs/subsystems/05_telemetry_and_ui.md): Telemetry ring buffer, Ratatui TUI, and Dioxus Gantt chart UI.
-* **[`review/`](review/)**: Multi-lens review and audit reports.
-  * [`zoom_out_report.md`](review/zoom_out_report.md): Stage 5 Initial Zoom Out review findings.
-  * [`comprehension_report.md`](review/comprehension_report.md): Stage 6 Comprehension test audit.
-  * [`critic_report.md`](review/critic_report.md): Stage 7 Hostile Critic findings.
-  * [`intermediate_zoom_out_report.md`](review/intermediate_zoom_out_report.md): Stage 8 Intermediate Zoom Out findings.
-  * [`implementation_readiness_report.md`](review/implementation_readiness_report.md): Stage 9 Implementation Readiness report.
-  * [`design_draft_original.md`](review/design_draft_original.md): Archived original unrevised draft.
+* **[`trabalho_final.pdf`](trabalho_final.pdf)** — Especificação oficial da disciplina de Sistemas Operacionais (algoritmos obrigatórios, regras do `CFS-Sim`, entradas/saídas, testes públicos e rubrica).
+* **[`arquitetura_atual_cpp23_svelte.md`](arquitetura_atual_cpp23_svelte.md)** — **Referência canônica da implementação entregue**: motor de eventos discretos em C++23, ciclo *Two-Phase Commit*, os 9 escalonadores, MMU com TLB e paginação em 2 níveis, CLI e interface Web em Svelte + TypeScript + Vite.
+* **[`analise_comparativa_pdf.md`](analise_comparativa_pdf.md)** — **Resultados oficiais dos 3 Testes Públicos do PDF** (`Caso Base`, `Caso com Ociosidade` e `Caso com Memória Virtual`): Gantts esperados, métricas individuais/globais de todos os algoritmos (inclusive `CFS-Sim` e `Autoral ADAPT-OS`) e comparação `Clock` vs. `LRU` vs. `FIFO`.
+
+---
+
+## Histórico de Design Inicial (ADR / Fase Conceitual)
+
+> [!NOTE]
+> Os documentos abaixo em `concepts_brief.md` e `designs/` registram a fase inicial de concepção e revisão multi-lente da arquitetura (originalmente prototipada em Rust/Cargo/Dioxus antes da decisão de engenharia do commit `9e12b8f` que migrou o núcleo para **C++23/CMake/Catch2** e o frontend para **Svelte 4 + Vite**). Os princípios fundamentais — determinismo por `Tick(u64)`, PCB inspirado em Tanenbaum em Arena geracional, ciclo *Two-Phase Commit* e isolamento de subsistemas — foram preservados integralmente no port C++23.
+
+* [`concepts_brief.md`](concepts_brief.md) — Brief conceitual original.
+* [`designs/nvos_simulator.md`](designs/nvos_simulator.md) e [`designs/SITEMAP.md`](designs/SITEMAP.md) — Estudo de design inicial e especificações conceituais dos subsistemas (`designs/subsystems/`) e relatórios de revisão (`designs/review/`).
