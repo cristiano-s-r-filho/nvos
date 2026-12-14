@@ -79,6 +79,7 @@ class Kernel {
     std::vector<std::uint64_t> start_ticks;
     std::optional<std::uint64_t> completion_tick;
     std::uint64_t             waiting_time{0};
+    std::uint64_t             blocked_ticks{0};
     std::uint64_t             turnaround_time{0};
     bool                      deadline_ok{true};
   };
@@ -139,6 +140,7 @@ class Kernel {
   std::optional<core::Pid>            pending_dispatch_pid_;
   std::uint32_t                       context_switch_remaining_{0};
   bool                                just_dispatched_{false};
+  bool                                pending_slice_preempt_{false};
   bool                                tick_had_context_switch_{false};
   std::optional<core::Pid>            tick_executed_pid_;
   std::vector<core::Pid>              arrival_queue_;

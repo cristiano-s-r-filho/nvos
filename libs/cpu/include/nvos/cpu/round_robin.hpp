@@ -21,6 +21,7 @@ class RoundRobinScheduler final : public Scheduler {
   std::expected<SchedulingAction, SchedulerError> tick(std::optional<core::Pid> running_pid) override;
   std::expected<void, SchedulerError> on_process_blocked(core::Pid pid) override;
   std::expected<void, SchedulerError> on_process_terminated(core::Pid pid) override;
+  [[nodiscard]] bool has_ready_processes() const noexcept override { return !ready_queue_.empty(); }
 
   [[nodiscard]] std::size_t ready_count() const noexcept { return ready_queue_.size(); }
   [[nodiscard]] std::uint32_t quantum_used() const noexcept { return quantum_used_; }

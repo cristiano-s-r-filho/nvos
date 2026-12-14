@@ -100,7 +100,9 @@ core::InstructionToken parse_pdf_token(const std::string& tok_str) {
 
 }  // namespace
 
-std::expected<ScenarioConfig, ScenarioError> ScenarioParser::from_file(const std::filesystem::path& path) {
+std::expected<ScenarioConfig, ScenarioError> ScenarioParser::from_file(
+    const std::filesystem::path& path,
+    std::optional<std::uint64_t> seed_override) {
   std::ifstream f(path);
   if (!f.is_open()) {
     return std::unexpected(ScenarioError{"Não foi possível abrir o ficheiro de cenário: " + path.string()});
@@ -113,20 +115,22 @@ std::expected<ScenarioConfig, ScenarioError> ScenarioParser::from_file(const std
   auto ext = path.extension().string();
   for (auto& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
   if (ext == ".json") {
-    return from_json_string(content);
+    return from_json_string(content, seed_override);
   }
   if (ext == ".toml") {
-    return from_string(content);
+    return from_string(content, seed_override);
   }
 
   std::size_t first_non_ws = content.find_first_not_of(" \t\r\n");
   if (first_non_ws != std::string::npos && content[first_non_ws] == '{') {
-    return from_json_string(content);
+    return from_json_string(content, seed_override);
   }
-  return from_string(content);
+  return from_string(content, seed_override);
 }
 
-std::expected<ScenarioConfig, ScenarioError> ScenarioParser::from_string(std::string_view toml_content) {
+std::expected<ScenarioConfig, ScenarioError> ScenarioParser::from_string(
+    std::string_view toml_content,
+    std::optional<std::uint64_t> seed_override) {
   toml::table tbl;
   try {
     tbl = toml::parse(toml_content);
@@ -147,6 +151,9 @@ std::expected<ScenarioConfig, ScenarioError> ScenarioParser::from_string(std::st
     cfg.disk_cost = sec->at_path("disk_cost").value_or(std::uint32_t{cfg.disk_cost});
     cfg.seed = sec->at_path("seed").value_or(std::uint64_t{cfg.seed});
     cfg.max_ticks = core::Tick{sec->at_path("max_ticks").value_or(std::uint64_t{cfg.max_ticks.value})};
+  }
+  if (seed_override.has_value()) {
+    cfg.seed = *seed_override;
   }
 
   if (auto procs = tbl["process"].as_array()) {
@@ -179,7 +186,9 @@ std::expected<ScenarioConfig, ScenarioError> ScenarioParser::from_string(std::st
   return cfg;
 }
 
-std::expected<ScenarioConfig, ScenarioError> ScenarioParser::from_json_string(std::string_view json_content) {
+std::expected<ScenarioConfig, ScenarioError> ScenarioParser::from_json_string(
+    std::string_view json_content,
+    std::optional<std::uint64_t> seed_override) {
   nlohmann::json root;
   try {
     root = nlohmann::json::parse(json_content);
@@ -226,6 +235,9 @@ std::expected<ScenarioConfig, ScenarioError> ScenarioParser::from_json_string(st
   }
   if (root.contains("seed")) {
     cfg.seed = root["seed"].get<std::uint64_t>();
+  }
+  if (seed_override.has_value()) {
+    cfg.seed = *seed_override;
   }
   if (root.contains("max_ticks")) {
     cfg.max_ticks = core::Tick{root["max_ticks"].get<std::uint64_t>()};
@@ -280,9 +292,8 @@ std::expected<ScenarioConfig, ScenarioError> ScenarioParser::from_json_string(st
         // 2) Formato oficial do PDF: "execucao": N (e opcionalmente "num_paginas": K)
         std::uint32_t exec_ticks = pj.value("execucao", pj.value("execution", std::uint32_t{1}));
         if (p.num_pages > 0) {
-          std::uniform_int_distribution<std::uint32_t> page_dist(0, p.num_pages - 1);
           for (std::uint32_t step = 0; step < exec_ticks; ++step) {
-            std::uint32_t vpn = page_dist(page_rng);
+            std::uint32_t vpn = static_cast<std::uint32_t>(page_rng() % p.num_pages);
             p.tape.push_back(core::MemoryRead{vpn * 4096u});
           }
         } else {

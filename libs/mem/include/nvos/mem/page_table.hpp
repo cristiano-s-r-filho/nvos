@@ -79,6 +79,7 @@ class FrameManager {
       if (!fifo_queue_.empty()) {
         FrameId victim = fifo_queue_.front();
         fifo_queue_.pop_front();
+        fifo_queue_.push_back(victim);
         return victim;
       }
     } else if (policy_ == ReplacementPolicyKind::Lru) {

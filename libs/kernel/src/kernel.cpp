@@ -14,7 +14,11 @@ Kernel::Kernel(std::unique_ptr<cpu::Scheduler> scheduler,
       scheduler_(std::move(scheduler)),
       memory_mgr_(std::move(memory_mgr)),
       filesystem_(filesystem ? std::move(filesystem) : std::make_unique<fs::MockInodeFileSystem>()),
-      disk_controller_(disk_controller ? std::move(disk_controller) : std::make_unique<io::VirtualDiskController>()) {}
+      disk_controller_(disk_controller ? std::move(disk_controller) : std::make_unique<io::VirtualDiskController>()) {
+  if (scheduler_) {
+    scheduler_->set_context_switch_overhead(config_.context_switch_overhead);
+  }
+}
 
 core::Pid Kernel::spawn_process(std::string name, core::Tick arrival,
                                 core::PriorityLevel priority,
@@ -88,6 +92,7 @@ void Kernel::phase2_arbitrate_and_mutate() {
   core::Tick end_of_tick{now.value + 1};
   tick_had_context_switch_ = false;
   tick_executed_pid_ = std::nullopt;
+  bool tick_had_cpu_activity = false;
 
   auto count_blocked_this_tick = [&]() {
     pcb_arena_.for_each([&](core::Handle, core::ProcessControlBlock& pcb) {
@@ -108,6 +113,7 @@ void Kernel::phase2_arbitrate_and_mutate() {
         current_tick_events_.push_back("PID " + std::to_string(pid.value) + " concluiu e executou Exit(" + std::to_string(ex->code) + ")");
         running_pid_ = std::nullopt;
         just_dispatched_ = false;
+        pending_slice_preempt_ = false;
         return;
       }
     }
@@ -118,6 +124,7 @@ void Kernel::phase2_arbitrate_and_mutate() {
       current_tick_events_.push_back("Processo " + std::to_string(pid.value) + " terminou (fita concluída)");
       running_pid_ = std::nullopt;
       just_dispatched_ = false;
+      pending_slice_preempt_ = false;
     }
   };
 
@@ -182,6 +189,25 @@ void Kernel::phase2_arbitrate_and_mutate() {
       swap_it = pending_swaps_.erase(swap_it);
     } else {
       ++swap_it;
+    }
+  }
+
+  // 3b. Resolve expiração de quantum/fatia pendente da fronteira [now - 1, now)
+  //     APÓS enfileirar novas chegadas e desbloqueios do instante `now`.
+  //     Se a fila de prontos estiver vazia, evita falsa preempção e mantém execução contínua.
+  if (pending_slice_preempt_) {
+    pending_slice_preempt_ = false;
+    if (running_pid_.has_value() && context_switch_remaining_ == 0 && scheduler_->has_ready_processes()) {
+      core::Pid curr = *running_pid_;
+      auto* pcb = pcb_arena_.get(pid_to_handle_[curr]);
+      if (pcb) {
+        (void)core::transition_to(*pcb, core::Ready{});
+        (void)scheduler_->add_process(curr, pcb->priority);
+        ++preemptions_;
+        current_tick_events_.push_back("Preempção: PID " + std::to_string(curr.value) + " cedeu CPU e voltou para Ready");
+      }
+      running_pid_ = std::nullopt;
+      just_dispatched_ = false;
     }
   }
 
@@ -262,7 +288,9 @@ void Kernel::phase2_arbitrate_and_mutate() {
       current_tick_events_.push_back("Processo " + std::to_string(pid.value) + " terminou (fita vazia)");
       running_pid_ = std::nullopt;
       just_dispatched_ = false;
+      pending_slice_preempt_ = false;
     } else {
+      tick_had_cpu_activity = true;
       const auto& token = pcb->execution_tape[pcb->program_counter];
       auto record_cpu_start = [&]() {
         if (just_dispatched_) {
@@ -380,24 +408,24 @@ void Kernel::phase2_arbitrate_and_mutate() {
   }
 
   // 8. Avaliação de Quantum / Preempção ao final do tick [now, now + 1)
+  //    A reinserção efetiva na fila ocorre no início do tick `now + 1` (passo 3b),
+  //    garantindo que chegadas/desbloqueios em `now + 1` entrem antes do processo preemptado
+  //    e suprimindo preempções espúrias quando a fila de prontos está vazia.
   if (running_pid_.has_value()) {
     core::Pid pid = *running_pid_;
     auto* pcb = pcb_arena_.get(pid_to_handle_[pid]);
     if (pcb) {
       auto action = scheduler_->tick(pid);
       if (action.has_value() && (*action == cpu::SchedulingAction::Preempt || *action == cpu::SchedulingAction::Yield)) {
-        (void)core::transition_to(*pcb, core::Ready{});
-        (void)scheduler_->add_process(pid, pcb->priority);
-        ++preemptions_;
-        current_tick_events_.push_back("Preempção: PID " + std::to_string(pid.value) + " cedeu CPU e voltou para Ready");
-        running_pid_ = std::nullopt;
-        just_dispatched_ = false;
+        pending_slice_preempt_ = true;
       }
     }
-  } else if (!tick_executed_pid_.has_value()) {
-    // CPU genuinamente ociosa neste tick — avança boost timer do MLFQ e limpa último contexto ativo
-    scheduler_->on_idle_tick();
-    if (!pending_dispatch_pid_.has_value()) {
+  } else {
+    if (!tick_executed_pid_.has_value()) {
+      scheduler_->on_idle_tick();
+    }
+    if (!tick_had_cpu_activity && !pending_dispatch_pid_.has_value()) {
+      // CPU genuinamente ociosa (nenhum processo executou nem sofreu Page Fault/bloqueio neste tick)
       last_executed_pid_ = std::nullopt;
     }
   }
@@ -488,6 +516,7 @@ Kernel::SimulationMetrics Kernel::compute_metrics() const {
     pm.name = pcb.name;
     pm.arrival = pcb.arrival_tick.value;
     pm.execution_time = pcb.cpu_time_consumed;
+    pm.blocked_ticks = pcb.blocked_ticks;
     pm.priority = pcb.priority.value;
     for (const auto& st : pcb.start_ticks) {
       pm.start_ticks.push_back(st.value);

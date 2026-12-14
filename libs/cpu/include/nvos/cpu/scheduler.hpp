@@ -68,6 +68,12 @@ class Scheduler {
   // Notifica o escalonador que um processo terminou.
   virtual std::expected<void, SchedulerError> on_process_terminated(core::Pid pid) = 0;
 
+  // Informa se há pelo menos um processo aguardando na fila de prontos.
+  [[nodiscard]] virtual bool has_ready_processes() const noexcept = 0;
+
+  // Informa o custo configurado de troca de contexto (usado por políticas adaptativas como ADAPT-OS).
+  virtual void set_context_switch_overhead([[maybe_unused]] std::uint32_t overhead_ticks) noexcept {}
+
   // Hooks opcionais para escalonadores que usam metadados (SJF/SRTF, EDF, CFS, Autoral) ou tempo global (MLFQ).
   virtual void notify_process_metadata([[maybe_unused]] core::Pid pid,
                                        [[maybe_unused]] std::uint64_t remaining_cpu_ticks,

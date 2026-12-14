@@ -94,8 +94,9 @@ std::expected<SchedulingAction, SchedulerError> AutoralScheduler::tick(std::opti
                                     return compute_score(a, current_tick_) < compute_score(b, current_tick_);
                                   });
 
-  // Histerese de 2.0 pontos para evitar troca de contexto desnecessária em empates próximos
-  if (best_it != ready_queue_.end() && (compute_score(*best_it, current_tick_) + 2.0) < curr_score) {
+  // Histerese adaptativa H(c_ctx) = 2.0 + 3.5 * sobrecarga_contexto para suprimir thrashing
+  const double hysteresis = preemption_hysteresis();
+  if (best_it != ready_queue_.end() && (compute_score(*best_it, current_tick_) + hysteresis) < curr_score) {
     return SchedulingAction::Preempt;
   }
 
@@ -122,8 +123,9 @@ std::expected<void, SchedulerError> AutoralScheduler::on_process_terminated(core
 bool AutoralScheduler::should_preempt_on_arrival(core::Pid running_pid) const {
   if (ready_queue_.empty()) return false;
   const double curr_score = compute_score(running_pid, current_tick_);
+  const double hysteresis = preemption_hysteresis();
   for (core::Pid p : ready_queue_) {
-    if ((compute_score(p, current_tick_) + 2.0) < curr_score) {
+    if ((compute_score(p, current_tick_) + hysteresis) < curr_score) {
       return true;
     }
   }
